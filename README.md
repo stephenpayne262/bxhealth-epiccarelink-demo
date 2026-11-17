@@ -88,12 +88,12 @@ Enable the Authorization Code grant, response type `code`, and PKCE S256. Discov
 
 After recreating the Docker container, open either base path or its launch link on the overview. Each demo offers the same button order:
 
-- **Sign in** uses `<base>/auth/login`, sending `flow=login` to its discovered authorization endpoint.
-- **Register** uses `<base>/auth/register`, sending `flow=register`.
-- **Recover** uses `<base>/auth/recover`, sending `flow=recover`.
-- Configure your DaVinci journey to read the `flow` parameter and branch accordingly. This is a custom routing convention, not a standard OAuth parameter or an automatic PingOne policy selector. This app does not create or modify provider policies.
+- **Sign in** uses `<base>/auth/login`, sending `flowType=login` to its discovered authorization endpoint.
+- **Register** uses `<base>/auth/register`, sending `flowType=register`.
+- **Recover** uses `<base>/auth/recover`, sending `flowType=reset`.
+- Configure your DaVinci journey to read the `flowType` parameter and branch on `login`, `register`, or `reset`. This is a custom routing convention, not a standard OAuth parameter or an automatic PingOne policy selector. This app does not create or modify provider policies.
 - A demo's three flows share its client settings and callback. Recovery needs no additional credentials, SDK key, or separate flow ID.
-- All three flows use a server-side code exchange with PKCE and validate ID-token issuer, signature, audience, and nonce before displaying results. Sign-in goes directly to the token workspace. MyChart shows **Create your Epic MyChart Password** after registration and **Recover your Epic MyChart Account** after recovery. EpicCare Link uses its existing external-provider mock setup/reset screens. Matching passwords are discarded in the browser; this never sets or resets an Epic or PingOne password.
+- All three flows use a server-side code exchange with PKCE and validate ID-token issuer, signature, audience, and nonce before displaying results. Sign-in goes directly to the workspace without a password step. All registration flows ask the user to set an initial mock password; recovery asks the user to provide a new Epic password for the MyChart or EpicCare Link account. Matching passwords are discarded in the browser; this never sets or resets an Epic or PingOne password.
 - Logout posts to `<base>/auth/logout` and uses that demo's discovered end-session endpoint and registered return URL. If discovery advertises no logout endpoint, the app reports that logout is unavailable.
 
 The PingOne demos never fall back to AIC or each other's endpoints/credentials. Callback state is bound to the selected demo even if the providers share an issuer. Missing settings, failed discovery, or incomplete metadata produce an explicit unavailable response and safe server log; the other demos remain independently usable. Configure and publish provider branches separately: the local routes do not create or change provider policies. Local configuration checks cannot prove client-secret validity or provider-side redirect, scope, and auth-method registrations. See [PingOne's discovery documentation](https://developer.pingidentity.com/pingone-api/auth/openid-connect-oauth-2/authorization/discovery-openid-configuration.html).

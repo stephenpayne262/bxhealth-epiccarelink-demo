@@ -172,7 +172,7 @@ function renderEpicCareLinkPage(app) {
     .replaceAll('{{APP_PATH}}', `/${app}`)
     .replaceAll('{{PROVIDER}}', isPingOne ? 'PingOne and DaVinci' : 'PingOne AIC')
     .replace('{{FLOW_GUIDANCE}}', isPingOne
-      ? 'Configure DaVinci to branch on flow=login, flow=register, and flow=recover.'
+      ? 'Configure DaVinci to branch on flowType=login, flowType=register, and flowType=reset.'
       : 'Use the AIC authIndex settings to route registration and recovery journeys.');
 }
 
@@ -357,15 +357,17 @@ function renderPostLoginPage({ flow, app, tokenResponse, idTokenClaims, userInfo
   const appPath = `/${app}`;
   const provider = isPingOne ? 'PingOne and DaVinci' : 'PingOne AIC';
   const demoData = serializeForInlineScript({ flow, tokenResponse, idTokenClaims, userInfo, mappedClaims });
-  const needsPasswordStep = flow === 'register' || flow === 'recover';
-  const passwordStepEyebrow = flow === 'recover' ? `${appTitle} | Account recovery` : `${appTitle} | Initial account setup`;
-  const passwordStepTitle = flow === 'recover'
-    ? (isMyChart ? 'Recover your Epic MyChart Account' : `Reset your ${appTitle} password`)
-    : (isMyChart ? 'Create your Epic MyChart Password' : 'Choose an initial password');
-  const passwordStepIntro = flow === 'recover'
-    ? `Your identity is verified. Set a new password for this mock ${appTitle} experience.`
-    : `Your identity is verified. Set a password for this mock ${appTitle} experience.`;
-  const passwordStepAction = flow === 'recover' ? `Reset ${appTitle} password` : `Continue to ${appTitle}`;
+  const isReset = flow === 'reset';
+  const needsPasswordStep = flow === 'register' || isReset;
+  const passwordStepEyebrow = isReset ? `${appTitle} | Account recovery` : `${appTitle} | Initial account setup`;
+  const accountName = isMyChart ? 'Epic MyChart' : 'EpicCare Link';
+  const passwordStepTitle = isReset
+    ? `Recover your ${accountName} account`
+    : (isMyChart ? 'Create your Epic MyChart Password' : 'Set an initial EpicCare Link password');
+  const passwordStepIntro = isReset
+    ? `Your identity is verified. Provide a new Epic password to recover your ${accountName} account.`
+    : `Your identity is verified. Set an initial password for your mock Epic ${accountName} account.`;
+  const passwordStepAction = isReset ? 'Set new Epic password' : 'Set initial password';
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -515,7 +517,7 @@ h1 { margin: 0 0 9px; color: var(--ink); font-size: 27px; line-height: 1.18; }
           <p class="form-error" id="password-error" role="alert" aria-live="polite"></p>
           <button class="primary-action" type="submit">${passwordStepAction}</button>
         </form>
-        <p class="fine-note"><strong>${appTitle} demo:</strong> Identity proofing and orchestration do not set or manage an ${appTitle} password. This mock checks that the entries match, then discards them without sending or saving either value.</p>
+        <p class="fine-note"><strong>${appTitle} demo:</strong> This mock checks that the entries match, then discards them without sending or saving either value. No Epic password is set or changed.</p>
         <p class="demo-footer">Demonstration only | No Epic account changes are made</p>
       </div>
     </section>
@@ -819,7 +821,7 @@ async function handleAuthorize(req, res, flow, app = 'epiccarelink') {
   url.searchParams.set('client_id', client.clientId);
   url.searchParams.set('redirect_uri', appConfig.redirectUri);
   url.searchParams.set('response_type', 'code');
-  url.searchParams.set('flow', flow);
+  url.searchParams.set('flowType', flow);
   url.searchParams.set('scope', isPingOne ? appConfig.scope : CONFIG.scope);
   url.searchParams.set('state', state);
   url.searchParams.set('nonce', nonce);
@@ -829,10 +831,10 @@ async function handleAuthorize(req, res, flow, app = 'epiccarelink') {
 
   const authIndexType = flow === 'register'
     ? CONFIG.registerAuthIndexType
-    : flow === 'recover' ? CONFIG.recoverAuthIndexType : '';
+    : flow === 'reset' ? CONFIG.recoverAuthIndexType : '';
   const authIndexValue = flow === 'register'
     ? CONFIG.registerAuthIndexValue
-    : flow === 'recover' ? CONFIG.recoverAuthIndexValue : '';
+    : flow === 'reset' ? CONFIG.recoverAuthIndexValue : '';
   if (!isPingOne && authIndexType && authIndexValue) {
     url.searchParams.set('authIndexType', authIndexType);
     url.searchParams.set('authIndexValue', authIndexValue);
@@ -1062,12 +1064,14 @@ const server = http.createServer(async (req, res) => {
   const routePath = pathname.startsWith(`${appPath}/`) ? pathname.slice(appPath.length) : pathname;
   const requestedFlow = routePath.slice('/auth/'.length);
   req.oidc.app = app;
-  req.oidc.flow = ['login', 'register', 'recover', 'logout'].includes(requestedFlow) ? requestedFlow : 'unknown';
+  req.oidc.flow = requestedFlow === 'recover'
+    ? 'reset'
+    : ['login', 'register', 'reset', 'logout'].includes(requestedFlow) ? requestedFlow : 'unknown';
 
   try {
     if (routePath === '/auth/login') return await handleAuthorize(req, res, 'login', app);
     if (routePath === '/auth/register') return await handleAuthorize(req, res, 'register', app);
-    if (routePath === '/auth/recover') return await handleAuthorize(req, res, 'recover', app);
+    if (routePath === '/auth/recover') return await handleAuthorize(req, res, 'reset', app);
     if (routePath === '/auth/logout') return await handleLogout(req, res, app);
     if (routePath === '/auth/callback') return await handleCallback(req, res, requestUrl, app);
   } catch (error) {

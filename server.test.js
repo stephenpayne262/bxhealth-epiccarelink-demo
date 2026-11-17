@@ -90,7 +90,7 @@ function loadApp(overrides = {}, globals = {}) {
   };
 }
 
-test('MyChart pages isolate provider links and both expose recovery', async () => {
+test('MyChart pages isolate provider links and both expose account recovery', async () => {
   const app = loadApp();
   for (const route of ['/mychart-pingone', '/mychart-pingone/']) {
     const res = await app.request(route);
@@ -116,7 +116,7 @@ test('EpicCare Link PingOne demo is available and keeps its provider links separ
       assert.ok(res.body.includes(`href="/epiccare-pingone/auth/${flow}"`));
     }
     assert.doesNotMatch(res.body, /PingOne AIC|\{\{/);
-    assert.match(res.body, /flow=login, flow=register, and flow=recover/);
+    assert.match(res.body, /flowType=login, flowType=register, and flowType=reset/);
   }
   const aic = await app.request('/epiccarelink');
   assert.match(aic.body, /Sign in with PingOne AIC/);
@@ -129,10 +129,11 @@ test('EpicCare Link PingOne demo is available and keeps its provider links separ
 test('EpicCare Link uses prefixed actions while both route families select its AIC client', async () => {
   const app = loadApp();
   const page = await app.request('/epiccarelink');
-  for (const flow of ['login', 'register', 'recover']) {
-    assert.ok(page.body.includes(`href="/epiccarelink/auth/${flow}"`));
+  for (const routeFlow of ['login', 'register', 'recover']) {
+    const flow = routeFlow === 'recover' ? 'reset' : routeFlow;
+    assert.ok(page.body.includes(`href="/epiccarelink/auth/${routeFlow}"`));
     for (const prefix of ['/epiccarelink', '']) {
-      const res = await app.request(`${prefix}/auth/${flow}`);
+      const res = await app.request(`${prefix}/auth/${routeFlow}`);
       assert.equal(res.status, 302);
       const url = new URL(res.headers.Location);
       assert.equal(url.origin + url.pathname, aicDiscovery.authorization_endpoint);
@@ -141,6 +142,7 @@ test('EpicCare Link uses prefixed actions while both route families select its A
       const session = app.api.sessions.get(url.searchParams.get('state'));
       assert.equal(session.app, 'epiccarelink');
       assert.equal(session.flow, flow);
+      assert.equal(url.searchParams.get('flowType'), flow);
       assert.equal(session.nonce, url.searchParams.get('nonce'));
       assert.equal(url.searchParams.get('code_challenge_method'), 'S256');
       assert.equal(require('node:crypto').createHash('sha256').update(session.codeVerifier).digest('base64url'), url.searchParams.get('code_challenge'));
@@ -225,13 +227,16 @@ test('EpicCare Link logout aliases use its provider and prefixed callbacks rejec
 
 test('login, registration and recovery use PingOne settings and PKCE without AIC routing parameters', async () => {
   const app = loadApp();
-  const cases = pingOneDemos.flatMap(demo => ['login', 'register', 'recover'].map(flow => ({ demo, flow })));
-  for (const { demo, flow } of cases) {
-    const res = await app.request(`/${demo.name}/auth/${flow}`);
+  const cases = pingOneDemos.flatMap(demo => ['login', 'register', 'recover'].map(routeFlow => ({
+    demo, routeFlow, flow: routeFlow === 'recover' ? 'reset' : routeFlow
+  })));
+  for (const { demo, routeFlow, flow } of cases) {
+    const res = await app.request(`/${demo.name}/auth/${routeFlow}`);
     assert.equal(res.status, 302);
     const url = new URL(res.headers.Location);
     assert.equal(url.origin + url.pathname, demo.discovery.authorization_endpoint);
-    assert.equal(url.searchParams.get('flow'), flow);
+    assert.equal(url.searchParams.get('flowType'), flow);
+    assert.equal(url.searchParams.has('flow'), false);
     assert.equal(url.searchParams.get('client_id'), demo.clientId);
     assert.equal(url.searchParams.get('scope'), demo.scope);
     assert.equal(url.searchParams.get('redirect_uri'), `http://localhost:3010/${demo.name}/auth/callback`);
@@ -254,10 +259,12 @@ test('login, registration and recovery use PingOne settings and PKCE without AIC
 
 test('callback exchanges with the selected provider and auth method, verifies before display, and rejects replay', async () => {
   const cases = pingOneDemos.flatMap(demo => ['client_secret_basic', 'client_secret_post']
-    .flatMap(method => ['login', 'register', 'recover'].map(flow => ({ demo, method, flow }))));
-  for (const { demo, method, flow } of cases) {
+    .flatMap(method => ['login', 'register', 'recover'].map(routeFlow => ({
+      demo, method, routeFlow, flow: routeFlow === 'recover' ? 'reset' : routeFlow
+    }))));
+  for (const { demo, method, routeFlow, flow } of cases) {
     const app = loadApp({ [`${demo.prefix}_TOKEN_ENDPOINT_AUTH_METHOD`]: method });
-    const redirect = await app.request(`/${demo.name}/auth/${flow}`);
+    const redirect = await app.request(`/${demo.name}/auth/${routeFlow}`);
     const state = new URL(redirect.headers.Location).searchParams.get('state');
     const session = app.api.sessions.get(state);
     let verified = false;
@@ -308,8 +315,8 @@ test('callback exchanges with the selected provider and auth method, verifies be
       assert.doesNotMatch(res.body, /id="password-step"[^>]* hidden/);
       assert.match(res.body, /id="provider-dashboard"[^>]* hidden/);
       const expectedTitle = demo.name === 'epiccare-pingone'
-        ? (flow === 'recover' ? 'Reset your EpicCare Link password' : 'Choose an initial password')
-        : (flow === 'recover' ? 'Recover your Epic MyChart Account' : 'Create your Epic MyChart Password');
+        ? (flow === 'reset' ? 'Recover your EpicCare Link account' : 'Set an initial EpicCare Link password')
+        : (flow === 'reset' ? 'Recover your Epic MyChart account' : 'Create your Epic MyChart Password');
       assert.ok(res.body.includes(`<h1 id="setup-title">${expectedTitle}</h1>`));
     }
     assert.equal((await app.request(callback)).status, 400);
@@ -340,12 +347,19 @@ test('EpicCare Link PingOne configuration failures never reuse another demo sett
   }
 });
 
-test('both MyChart providers share the same demo-only registration and recovery screens', () => {
+test('all demos show passwords only for registration and recovery flows', () => {
   const app = loadApp();
-  for (const provider of ['mychart', 'mychart-pingone']) {
+  for (const provider of ['epiccarelink', 'mychart', 'epiccare-pingone', 'mychart-pingone']) {
+    const loginPage = app.api.renderPostLoginPage({
+      flow: 'login', app: provider, tokenResponse: {}, idTokenClaims: {}, userInfo: {}, mappedClaims: {}
+    });
+    assert.match(loginPage, /id="password-step"[^>]* hidden/);
+    assert.doesNotMatch(loginPage, /id="provider-dashboard"[^>]* hidden/);
+
+    const isMyChart = provider.startsWith('mychart');
     for (const [flow, title] of [
-      ['register', 'Create your Epic MyChart Password'],
-      ['recover', 'Recover your Epic MyChart Account']
+      ['register', isMyChart ? 'Create your Epic MyChart Password' : 'Set an initial EpicCare Link password'],
+      ['reset', isMyChart ? 'Recover your Epic MyChart account' : 'Recover your EpicCare Link account']
     ]) {
       const page = app.api.renderPostLoginPage({
         flow, app: provider, tokenResponse: {}, idTokenClaims: {}, userInfo: {}, mappedClaims: {}
@@ -353,7 +367,9 @@ test('both MyChart providers share the same demo-only registration and recovery 
       assert.ok(page.includes(`<h1 id="setup-title">${title}</h1>`));
       assert.doesNotMatch(page, /id="password-step"[^>]* hidden/);
       assert.match(page, /discards them without sending or saving either value/);
-      assert.match(page, /No Epic account changes are made/);
+      assert.match(page, /No Epic password is set or changed/);
+      if (flow === 'register') assert.match(page, /Set an initial password for your mock Epic/);
+      if (flow === 'reset') assert.match(page, /Provide a new Epic password to recover your/);
       assert.ok(page.includes(`action="/${provider}/auth/logout"`));
     }
   }
