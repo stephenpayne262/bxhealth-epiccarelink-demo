@@ -126,6 +126,13 @@ test('EpicCare Link PingOne demo is available and keeps its provider links separ
   assert.doesNotMatch(overview.body, /Coming soon|Not yet available/);
 });
 
+test('overview pairs each MyChart demo with EpicCare Link in that order', async () => {
+  const overview = await loadApp().request('/');
+  const launchPaths = [...overview.body.matchAll(/<a class="button" href="([^"]+)">Launch /g)]
+    .map(([, path]) => path);
+  assert.deepEqual(launchPaths, ['/mychart', '/epiccarelink', '/mychart-pingone', '/epiccare-pingone']);
+});
+
 test('EpicCare Link uses prefixed actions while both route families select its AIC client', async () => {
   const app = loadApp();
   const page = await app.request('/epiccarelink');

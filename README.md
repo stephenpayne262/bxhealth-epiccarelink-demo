@@ -2,7 +2,7 @@
 
 This package provides an Epic Toolbox overview at `/` and four demos: EpicCare Link with PingOne AIC at `/epiccarelink`, MyChart with PingOne AIC at `/mychart`, MyChart with PingOne and DaVinci at `/mychart-pingone`, and EpicCare Link with PingOne and DaVinci at `/epiccare-pingone`.
 
-The overview introduces the MyChart and EpicCare Link integrations and links to the [MyChart solution brief](https://hub.pingidentity.com/briefs/4415-pingone-verify-protect-mychart) and [Epic Showroom listing](https://showroom.epic.com/Listing?id=3821&returnTitle=6). Its **Simulated Demonstrations** section launches all four demos. DaVinci orchestration runs in your configured provider-hosted journey, not in this app.
+The overview introduces the MyChart and EpicCare Link integrations and links to the [MyChart solution brief](https://hub.pingidentity.com/briefs/4415-pingone-verify-protect-mychart) and [Epic Showroom listing](https://showroom.epic.com/Listing?id=3821&returnTitle=6). Its **Simulated Demonstrations** section launches all four demos and follows the same two-column layout: MyChart on the left and EpicCare Link on the right, with a row for each provider option. DaVinci orchestration runs in your configured provider-hosted journey, not in this app.
 
 ## What it does
 - Renders the Toolbox overview in `index.html` and the existing BX-Health EpicCare-style login page in `epiccarelink.html`
