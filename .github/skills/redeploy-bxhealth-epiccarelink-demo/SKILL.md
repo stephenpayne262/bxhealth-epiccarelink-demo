@@ -48,7 +48,7 @@ change the global kubectl context.
 
 Only manage this app's Deployment, Service, Ingress, and Secret. ExternalDNS
 publishes only the hostname declared on this app's Ingress. Never modify,
-delete, or read secret data from the FHIR/MCP app or any other app. Never delete a
+delete, or read secret data from any other app. Never delete a
 namespace, shared LoadBalancer, IngressClass, TLS certificate, hosted zone, or
 registry package. Do not use broad selectors, `delete all`, or apply a whole
 directory. The skill does not push the Git branch or dispatch GitHub Actions.
@@ -88,8 +88,11 @@ Confirm the app hostname is not already declared by another Ingress or Service.
 Never call AWS Route 53 APIs or edit DNS records directly. Applying this app's
 Ingress hostname annotation is the DNS change: the cluster's ExternalDNS
 controller publishes the host through its existing AWS identity and TXT-owner
-policy. Verify the FHIR/MCP hostname and wildcard certificate using normal TLS
-verification, without modifying its Ingress or DNS.
+policy. In DNS-enabled mode, if this app's Ingress already has the ExternalDNS
+annotation, verify HTTPS for `bxhealth-epiccarelink-demo.ping-devops.com` with
+normal TLS verification and confirm the certificate covers that hostname. For a
+new hostname not yet published, perform this check after rollout. Do not send
+HTTPS probes to any other app's hostname.
 
 When DNS is deferred, do not add or remove an ExternalDNS annotation and do not
 query DNS. Verify the IngressClass and controller from Kubernetes metadata. Use
@@ -113,7 +116,7 @@ Present a plan that names:
 5. Whether the app Ingress ExternalDNS annotation will publish DNS or DNS is
   explicitly deferred for hosts-file testing.
 6. Expected short downtime and loss of in-flight in-memory OIDC states.
-7. Preservation of the FHIR/MCP app, other resources, shared LoadBalancer,
+7. Preservation of other apps and resources, the shared LoadBalancer,
    wildcard TLS, and existing DNS records.
 8. Validation and recovery plan.
 
