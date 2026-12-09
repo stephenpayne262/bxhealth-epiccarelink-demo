@@ -1169,6 +1169,17 @@ async function handleConfigRequest(req, res, pathname, requestUrl) {
     return handleConfigAdminLogin(req, res);
   }
 
+  // POST /api/config-logout - Logout and clear session
+  if (method === 'POST' && pathname === '/api/config-logout') {
+    const sessionId = getSessionIdFromCookie(req.headers.cookie);
+    if (sessionId) {
+      configSessions.delete(sessionId);
+    }
+    // Clear the cookie
+    res.setHeader('Set-Cookie', 'x-config-session=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax');
+    return send(res, 200, JSON.stringify({ success: true }), 'application/json');
+  }
+
   // GET /api/config-session - Get current session configuration (always allowed, returns default if not authenticated)
   if (method === 'GET' && pathname === '/api/config-session') {
     try {
