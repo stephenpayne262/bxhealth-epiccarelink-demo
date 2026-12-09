@@ -68,40 +68,51 @@ This is container-based execution isolation, not an enabled native Copilot/Claud
 
 ## Multi-Tenant Configuration Management
 
-The app includes a configuration management system that allows you to save and switch between multiple tenant configurations without restarting the app. This is useful for demoing the same app with different PingOne tenants.
+The app includes a configuration management system that allows you to save and switch between multiple tenant configurations without restarting the app. This is perfect for demoing the same app with different PingOne AIC tenants, different DaVinci flows, or client-specific environments.
 
 ### Key Features
 
-- **Separate tenant pickers** in the top navigation for AIC apps (EpicCare Link & MyChart AIC) and PingOne apps (EpicCare Link & MyChart PingOne)
-- **Save multiple configurations** with custom labels (e.g., "Production", "Staging", "Dev Environment")
-- **Store tenant-specific credentials**: issuer URLs, discovery endpoints, client IDs, and client secrets for each app
-- **Switch configurations on-demand** without restarting the container
-- **Session-based tracking** with 10-minute TTL (HttpOnly, SameSite=Lax cookies)
-- **Persistent storage** to filesystem when permissions allow; falls back to in-memory when read-only
+- **Separate configuration pickers** in the navbar for AIC apps (EpicCare Link & MyChart AIC) and PingOne apps (EpicCare Link & MyChart PingOne)
+- **Save multiple tenant configurations** with custom labels (e.g., "Client A - Production", "Internal Dev", "Staging Environment")
+- **Store all tenant-specific credentials** in one place:
+  - AIC issuers, discovery URLs, and client credentials for both apps
+  - PingOne discovery URLs and client credentials for both apps
+- **Switch configurations instantly** without restarting the container
+- **Independent tenant selection** — use Client A's AIC with Client B's PingOne, or any combination
+- **Session persistence** with 10-minute TTL via HttpOnly, SameSite=Lax cookies
+- **File-based storage** that survives container restarts; graceful in-memory fallback when write-protected
 
-### Quick Start: Creating a Configuration
+### Quick Start
 
 1. Navigate to `http://localhost:3010`
 2. Click the **Manage** button in the top-right corner
-3. Fill in the configuration label and credentials:
+3. Enter a configuration label (e.g., "My Tenant") and fill in the credentials:
    - **AIC Apps**: Issuer, Discovery URL, and Client credentials for EpicCare Link & MyChart (AIC)
    - **PingOne Apps**: Discovery URLs and Client credentials for EpicCare Link & MyChart (PingOne)
 4. Click **Save New Configuration**
-5. Use the dropdowns to switch between saved configurations
+5. Use the **AIC Tenant** and **PingOne Tenant** dropdowns to switch between saved configurations
+
+### Common Use Cases
+
+- **Multi-client demos**: Save separate configurations for each customer's PingOne tenant; switch during presentations
+- **Environment testing**: Save "Dev", "Staging", and "Prod" configurations; test the same app against each
+- **Journey migration**: Use different DaVinci journeys per configuration without editing `.env`
+- **Tenant validation**: Verify that the same app works correctly with multiple AIC or PingOne deployments
 
 ### API Reference
 
+For programmatic access to configurations:
+
 | Method | Endpoint | Purpose |
 |--------|----------|---------|
-| `GET` | `/api/config/list` | List all configurations |
-| `GET` | `/api/config/{id}` | Get a specific configuration |
+| `GET` | `/api/config/list` | List all saved configurations |
+| `GET` | `/api/config/{id}` | Get details of a specific configuration |
 | `POST` | `/api/config` | Create a new configuration |
-| `PUT` | `/api/config/{id}` | Update a configuration |
-| `DELETE` | `/api/config/{id}` | Delete a configuration |
-| `GET` | `/api/config-session` | Get current session config IDs |
-| `POST` | `/api/config-session` | Set active configuration for session |
+| `DELETE` | `/api/config/{id}` | Delete a configuration (not "default") |
+| `GET` | `/api/config-session` | Get the current session's active configurations |
+| `POST` | `/api/config-session` | Update the session's active configurations |
 
-For detailed API documentation and examples, see [CONFIGURATION_MANAGEMENT.md](CONFIGURATION_MANAGEMENT.md).
+**For complete API documentation, usage examples, troubleshooting, and security considerations, see [CONFIGURATION_MANAGEMENT.md](CONFIGURATION_MANAGEMENT.md).**
 
 ## PingOne and DaVinci demos
 
