@@ -66,6 +66,43 @@ Run local builds, tests, package installation, validation scripts, and HTTP-chec
 
 This is container-based execution isolation, not an enabled native Copilot/Claude-style sandbox or a complete host security boundary. The approved AWS deployment skill is exempt and retains its separate approval and resource-scope requirements.
 
+## Multi-Tenant Configuration Management
+
+The app includes a configuration management system that allows you to save and switch between multiple tenant configurations without restarting the app. This is useful for demoing the same app with different PingOne tenants.
+
+### Key Features
+
+- **Separate tenant pickers** in the top navigation for AIC apps (EpicCare Link & MyChart AIC) and PingOne apps (EpicCare Link & MyChart PingOne)
+- **Save multiple configurations** with custom labels (e.g., "Production", "Staging", "Dev Environment")
+- **Store tenant-specific credentials**: issuer URLs, discovery endpoints, client IDs, and client secrets for each app
+- **Switch configurations on-demand** without restarting the container
+- **Session-based tracking** with 10-minute TTL (HttpOnly, SameSite=Lax cookies)
+- **Persistent storage** to filesystem when permissions allow; falls back to in-memory when read-only
+
+### Quick Start: Creating a Configuration
+
+1. Navigate to `http://localhost:3010`
+2. Click the **Manage** button in the top-right corner
+3. Fill in the configuration label and credentials:
+   - **AIC Apps**: Issuer, Discovery URL, and Client credentials for EpicCare Link & MyChart (AIC)
+   - **PingOne Apps**: Discovery URLs and Client credentials for EpicCare Link & MyChart (PingOne)
+4. Click **Save New Configuration**
+5. Use the dropdowns to switch between saved configurations
+
+### API Reference
+
+| Method | Endpoint | Purpose |
+|--------|----------|---------|
+| `GET` | `/api/config/list` | List all configurations |
+| `GET` | `/api/config/{id}` | Get a specific configuration |
+| `POST` | `/api/config` | Create a new configuration |
+| `PUT` | `/api/config/{id}` | Update a configuration |
+| `DELETE` | `/api/config/{id}` | Delete a configuration |
+| `GET` | `/api/config-session` | Get current session config IDs |
+| `POST` | `/api/config-session` | Set active configuration for session |
+
+For detailed API documentation and examples, see [CONFIGURATION_MANAGEMENT.md](CONFIGURATION_MANAGEMENT.md).
+
 ## PingOne and DaVinci demos
 
 Copy the matching sections from `.env.example` into your ignored `.env` and fill in the existing client settings:
