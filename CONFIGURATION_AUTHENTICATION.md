@@ -4,11 +4,15 @@ This document describes how the Configuration Admin portal works with authentica
 
 ## Overview
 
-The configuration picker and management interface are now protected behind a login screen. Only authenticated users can:
+**Important:** Only the configuration management interface is behind authentication. The main demo applications (EpicCare Link, MyChart) are **publicly accessible** without login.
+
+The configuration picker and management interface are protected behind a login screen. Only authenticated users can:
 - View saved configurations
 - Create new configurations
 - Delete configurations
 - Switch between tenant configurations
+
+The main demo flows are always publicly accessible.
 
 ## Login Page
 
@@ -129,7 +133,18 @@ Server checks session TTL (1 hour)
 # Health check
 GET /health → {"status":"ok"}
 
-# Login
+# Demo applications (always accessible, no login required)
+GET /                    # Main overview
+GET /epiccarelink        # EpicCare Link demo
+GET /epiccare-pingone    # EpicCare Link PingOne demo  
+GET /mychart             # MyChart demo
+GET /mychart-pingone     # MyChart PingOne demo
+GET /login               # Configuration login page
+
+# Config session (returns default if not authenticated)
+GET /api/config-session  # Returns {"aicConfigId":"default","pingoneConfigId":"default"}
+
+# Login endpoint
 POST /api/config-login
   Request: {"username":"admin","password":"demo-password"}
   Response (success): {"success":true}

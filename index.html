@@ -108,7 +108,7 @@
         </div>
         <button class="config-manage-btn" onclick="openConfigModal()">Manage</button>
       </div>
-      <span class="version">Version 1.0.25</span>
+      <span class="version">Version 1.0.26</span>
     </div>
   </header>
   <div class="modal-overlay" id="configModal">
@@ -188,14 +188,16 @@
   <script>
     let allConfigs = [];
     let currentSession = { aicConfigId: 'default', pingoneConfigId: 'default' };
+    let isConfigAuthenticated = false;
 
     async function initConfigUI() {
       try {
         const response = await fetch('/api/config/list');
         
         if (response.status === 401) {
-          // Redirect to login if not authenticated
-          window.location.href = '/login';
+          // Not authenticated - hide config pickers but allow main demos to work
+          document.getElementById('configPickers').style.display = 'none';
+          isConfigAuthenticated = false;
           return;
         }
         
@@ -204,6 +206,8 @@
           return;
         }
         
+        // Successfully authenticated
+        isConfigAuthenticated = true;
         allConfigs = await response.json();
         
         const sessionResponse = await fetch('/api/config-session');
@@ -215,6 +219,7 @@
         populateSelects();
       } catch (error) {
         console.error('Failed to initialize config UI:', error);
+        document.getElementById('configPickers').style.display = 'none';
       }
     }
 
@@ -271,7 +276,11 @@
       }
     }
 
-    function openConfigModal() {
+    async function openConfigModal() {
+      if (!isConfigAuthenticated) {
+        window.location.href = '/login';
+        return;
+      }
       document.getElementById('configModal').classList.add('active');
       renderConfigManagement();
     }
@@ -404,6 +413,12 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ label, apps })
         });
+        
+        if (response.status === 401) {
+          window.location.href = '/login';
+          return;
+        }
+        
         if (!response.ok) throw new Error('Failed to create configuration');
         await initConfigUI();
         document.getElementById('newConfigLabel').value = '';
@@ -414,11 +429,18 @@
         alert('Failed to save configuration');
       }
     }
+    }
 
     async function deleteConfig(configId) {
       if (!confirm('Are you sure you want to delete this configuration?')) return;
       try {
         const response = await fetch(`/api/config/${configId}`, { method: 'DELETE' });
+        
+        if (response.status === 401) {
+          window.location.href = '/login';
+          return;
+        }
+        
         if (!response.ok) throw new Error('Failed to delete configuration');
         await initConfigUI();
         alert('Configuration deleted successfully!');

@@ -1169,7 +1169,22 @@ async function handleConfigRequest(req, res, pathname, requestUrl) {
     return handleConfigAdminLogin(req, res);
   }
 
-  // Check authentication for all other config endpoints
+  // GET /api/config-session - Get current session configuration (always allowed, returns default if not authenticated)
+  if (method === 'GET' && pathname === '/api/config-session') {
+    try {
+      const sessionId = getSessionIdFromCookie(req.headers.cookie);
+      const session = sessionId ? configSessions.get(sessionId) : null;
+      return send(res, 200, JSON.stringify({
+        aicConfigId: session?.aicConfigId || 'default',
+        pingoneConfigId: session?.pingoneConfigId || 'default'
+      }), 'application/json');
+    } catch (error) {
+      console.error('Config session get error:', error);
+      return send(res, 500, JSON.stringify({ error: error.message }), 'application/json');
+    }
+  }
+
+  // Check authentication for protected config endpoints
   if (!isConfigAdminAuthenticated(req)) {
     return send(res, 401, JSON.stringify({ error: 'Unauthorized' }), 'application/json');
   }
@@ -1199,21 +1214,6 @@ async function handleConfigRequest(req, res, pathname, requestUrl) {
       return send(res, 200, JSON.stringify(config), 'application/json');
     } catch (error) {
       console.error('Config get error:', error);
-      return send(res, 500, JSON.stringify({ error: error.message }), 'application/json');
-    }
-  }
-
-  // GET /api/config-session - Get current session configuration
-  if (method === 'GET' && pathname === '/api/config-session') {
-    try {
-      const sessionId = getSessionIdFromCookie(req.headers.cookie);
-      const session = sessionId ? configSessions.get(sessionId) : null;
-      return send(res, 200, JSON.stringify({
-        aicConfigId: session?.aicConfigId || 'default',
-        pingoneConfigId: session?.pingoneConfigId || 'default'
-      }), 'application/json');
-    } catch (error) {
-      console.error('Config session get error:', error);
       return send(res, 500, JSON.stringify({ error: error.message }), 'application/json');
     }
   }
