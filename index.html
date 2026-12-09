@@ -47,6 +47,39 @@
     .planned-note { margin-top: auto; color: #526173; font-size: 13px; font-weight: 700; }
     .notice { margin: 24px 0 0; padding: 15px 18px; border: 1px solid #e8dba9; border-radius: 8px; background: #fff8df; color: #624d11; font-size: 13px; }
     footer { padding: 20px 24px; border-top: 1px solid var(--line); background: #fff; color: var(--muted); text-align: center; font-size: 11px; }
+    .config-pickers { display: flex; gap: 12px; align-items: center; }
+    .config-select { padding: 6px 10px; border: 1px solid var(--line); border-radius: 4px; background: #fff; color: var(--ink); font-size: 13px; font-family: Arial, sans-serif; cursor: pointer; }
+    .config-select:hover { border-color: var(--blue); }
+    .config-select:focus { outline: 2px solid var(--blue); outline-offset: 1px; }
+    .config-label { font-size: 11px; color: var(--muted); font-weight: 700; text-transform: uppercase; white-space: nowrap; }
+    .config-manage-btn { display: inline-flex; min-height: 32px; align-items: center; justify-content: center; padding: 4px 10px; border-radius: 4px; background: var(--canvas); color: var(--blue); border: 1px solid var(--line); text-decoration: none; font-size: 12px; font-weight: 700; cursor: pointer; }
+    .config-manage-btn:hover { background: var(--blue); color: #fff; border-color: var(--blue); }
+    .modal-overlay { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0, 0, 0, 0.5); z-index: 1000; align-items: center; justify-content: center; }
+    .modal-overlay.active { display: flex; }
+    .modal { background: #fff; border-radius: 8px; padding: 24px; max-width: 600px; width: 90%; max-height: 80vh; overflow-y: auto; }
+    .modal h2 { margin-top: 0; margin-bottom: 16px; }
+    .modal-actions { display: flex; gap: 8px; margin-top: 16px; }
+    .modal-actions button { padding: 8px 16px; border-radius: 4px; border: none; cursor: pointer; font-size: 14px; font-weight: 700; }
+    .modal-actions .btn-primary { background: var(--blue); color: #fff; }
+    .modal-actions .btn-primary:hover { background: var(--blue-dark); }
+    .modal-actions .btn-secondary { background: var(--canvas); color: var(--ink); border: 1px solid var(--line); }
+    .modal-actions .btn-secondary:hover { background: #f0f4f6; }
+    .config-form { margin: 20px 0; }
+    .form-group { margin-bottom: 16px; }
+    .form-group label { display: block; margin-bottom: 4px; font-weight: 700; font-size: 13px; }
+    .form-group input, .form-group select, .form-group textarea { width: 100%; padding: 8px; border: 1px solid var(--line); border-radius: 4px; font-size: 13px; font-family: Arial, sans-serif; }
+    .form-group textarea { min-height: 120px; font-family: 'Courier New', monospace; font-size: 12px; }
+    .config-list { margin-top: 16px; }
+    .config-item { display: flex; justify-content: space-between; align-items: center; padding: 12px; border: 1px solid var(--line); border-radius: 4px; margin-bottom: 8px; background: #fafcfd; }
+    .config-item:hover { background: #f0f4f6; }
+    .config-item-label { font-weight: 700; font-size: 14px; }
+    .config-item-meta { color: var(--muted); font-size: 12px; }
+    .config-item-actions { display: flex; gap: 8px; }
+    .config-item-actions button { padding: 4px 8px; border-radius: 3px; border: none; cursor: pointer; font-size: 12px; }
+    .btn-delete { background: #f5e6e8; color: #c41e3a; }
+    .btn-delete:hover { background: #e8d3d6; }
+    .btn-edit { background: #e6f2ff; color: var(--blue); }
+    .btn-edit:hover { background: #cce5ff; }
     @media (max-width: 680px) {
       .grid { grid-template-columns: 1fr; }
       .topbar-inner { padding: 16px 18px; }
@@ -60,9 +93,33 @@
   <header class="topbar">
     <div class="topbar-inner">
       <div class="brand"><strong>Ping Identity</strong><span>Epic Toolbox integration demonstrations</span></div>
-      <span class="version">Version 1.0.23</span>
+      <div class="config-pickers" id="configPickers" style="display: none;">
+        <div>
+          <div class="config-label">AIC Tenant</div>
+          <select class="config-select" id="aicConfigSelect" onchange="switchAICConfig(this.value)">
+            <option value="default">Default</option>
+          </select>
+        </div>
+        <div>
+          <div class="config-label">PingOne Tenant</div>
+          <select class="config-select" id="pingoneConfigSelect" onchange="switchPingOneConfig(this.value)">
+            <option value="default">Default</option>
+          </select>
+        </div>
+        <button class="config-manage-btn" onclick="openConfigModal()">Manage</button>
+      </div>
+      <span class="version">Version 1.0.24</span>
     </div>
   </header>
+  <div class="modal-overlay" id="configModal">
+    <div class="modal">
+      <h2 id="modalTitle">Manage Configurations</h2>
+      <div id="modalContent"></div>
+      <div class="modal-actions">
+        <button class="btn-secondary" onclick="closeConfigModal()">Close</button>
+      </div>
+    </div>
+  </div>
   <main>
     <div class="hero">
       <p class="eyebrow">Patient and provider identity</p>
@@ -128,5 +185,237 @@
     </section>
   </main>
   <footer>Epic and MyChart are registered trademarks of Epic Systems Corporation. These demonstrations are not affiliated with or endorsed by Epic.</footer>
+  <script>
+    let allConfigs = [];
+    let currentSession = { aicConfigId: 'default', pingoneConfigId: 'default' };
+
+    async function initConfigUI() {
+      try {
+        const response = await fetch('/api/config/list');
+        allConfigs = await response.json();
+        
+        const sessionResponse = await fetch('/api/config-session');
+        currentSession = await sessionResponse.json();
+        
+        document.getElementById('configPickers').style.display = 'flex';
+        populateSelects();
+      } catch (error) {
+        console.error('Failed to initialize config UI:', error);
+      }
+    }
+
+    function populateSelects() {
+      const aicSelect = document.getElementById('aicConfigSelect');
+      const pingoneSelect = document.getElementById('pingoneConfigSelect');
+      
+      aicSelect.innerHTML = '';
+      pingoneSelect.innerHTML = '';
+      
+      for (const config of allConfigs) {
+        const optionAIC = document.createElement('option');
+        optionAIC.value = config.id;
+        optionAIC.textContent = config.label + (config.isDefault ? ' (default)' : '');
+        aicSelect.appendChild(optionAIC);
+        
+        const optionPingOne = document.createElement('option');
+        optionPingOne.value = config.id;
+        optionPingOne.textContent = config.label + (config.isDefault ? ' (default)' : '');
+        pingoneSelect.appendChild(optionPingOne);
+      }
+      
+      aicSelect.value = currentSession.aicConfigId;
+      pingoneSelect.value = currentSession.pingoneConfigId;
+    }
+
+    async function switchAICConfig(configId) {
+      try {
+        currentSession.aicConfigId = configId;
+        await fetch('/api/config-session', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(currentSession)
+        });
+        alert(`AIC tenant configuration switched to: ${document.getElementById('aicConfigSelect').selectedOptions[0].textContent}`);
+      } catch (error) {
+        console.error('Failed to switch AIC configuration:', error);
+        alert('Failed to switch configuration');
+      }
+    }
+
+    async function switchPingOneConfig(configId) {
+      try {
+        currentSession.pingoneConfigId = configId;
+        await fetch('/api/config-session', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(currentSession)
+        });
+        alert(`PingOne tenant configuration switched to: ${document.getElementById('pingoneConfigSelect').selectedOptions[0].textContent}`);
+      } catch (error) {
+        console.error('Failed to switch PingOne configuration:', error);
+        alert('Failed to switch configuration');
+      }
+    }
+
+    function openConfigModal() {
+      document.getElementById('configModal').classList.add('active');
+      renderConfigManagement();
+    }
+
+    function closeConfigModal() {
+      document.getElementById('configModal').classList.remove('active');
+    }
+
+    function renderConfigManagement() {
+      const content = document.getElementById('modalContent');
+      content.innerHTML = `
+        <div class="config-form">
+          <h3>Add New Configuration</h3>
+          <div class="form-group">
+            <label>Configuration Label (e.g., "Production Tenant", "Dev Environment")</label>
+            <input type="text" id="newConfigLabel" placeholder="Enter a name for this configuration">
+          </div>
+          <h3>AIC Apps (EpicCare Link & MyChart AIC)</h3>
+          <div class="form-group">
+            <label>AIC Issuer</label>
+            <input type="text" id="configIssuer" placeholder="https://...">
+          </div>
+          <div class="form-group">
+            <label>Discovery URL</label>
+            <input type="text" id="configDiscovery" placeholder="https://.../.well-known/openid-configuration">
+          </div>
+          <div class="form-group">
+            <label>EpicCare Link Client ID</label>
+            <input type="text" id="configEpicCareClientId" placeholder="Client ID">
+          </div>
+          <div class="form-group">
+            <label>EpicCare Link Client Secret</label>
+            <input type="password" id="configEpicCareSecret" placeholder="Client secret">
+          </div>
+          <div class="form-group">
+            <label>MyChart Client ID</label>
+            <input type="text" id="configMyChartClientId" placeholder="Client ID">
+          </div>
+          <div class="form-group">
+            <label>MyChart Client Secret</label>
+            <input type="password" id="configMyChartSecret" placeholder="Client secret">
+          </div>
+          <h3>PingOne Apps (EpicCare Link & MyChart PingOne)</h3>
+          <div class="form-group">
+            <label>PingOne Discovery URL (EpicCare Link)</label>
+            <input type="text" id="configEpicCareP1Discovery" placeholder="https://.../.well-known/openid-configuration">
+          </div>
+          <div class="form-group">
+            <label>EpicCare Link PingOne Client ID</label>
+            <input type="text" id="configEpicCareP1ClientId" placeholder="Client ID">
+          </div>
+          <div class="form-group">
+            <label>EpicCare Link PingOne Client Secret</label>
+            <input type="password" id="configEpicCareP1Secret" placeholder="Client secret">
+          </div>
+          <div class="form-group">
+            <label>PingOne Discovery URL (MyChart)</label>
+            <input type="text" id="configMyChartP1Discovery" placeholder="https://.../.well-known/openid-configuration">
+          </div>
+          <div class="form-group">
+            <label>MyChart PingOne Client ID</label>
+            <input type="text" id="configMyChartP1ClientId" placeholder="Client ID">
+          </div>
+          <div class="form-group">
+            <label>MyChart PingOne Client Secret</label>
+            <input type="password" id="configMyChartP1Secret" placeholder="Client secret">
+          </div>
+          <button class="btn-primary" onclick="createNewConfig()" style="margin-top: 16px; padding: 10px 16px; border: none; cursor: pointer; border-radius: 4px; color: #fff; font-weight: 700;">Save New Configuration</button>
+        </div>
+        <div class="config-list">
+          <h3>Saved Configurations</h3>
+          ${allConfigs.map(config => `
+            <div class="config-item">
+              <div>
+                <div class="config-item-label">${config.label}</div>
+                <div class="config-item-meta">${config.isDefault ? 'System Default' : new Date(config.createdAt).toLocaleDateString()}</div>
+              </div>
+              <div class="config-item-actions">
+                ${!config.isDefault ? `<button class="btn-delete" onclick="deleteConfig('${config.id}')">Delete</button>` : ''}
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    async function createNewConfig() {
+      const label = document.getElementById('newConfigLabel').value.trim();
+      if (!label) {
+        alert('Please enter a configuration label');
+        return;
+      }
+
+      const apps = {
+        epiccarelink: {
+          clientId: document.getElementById('configEpicCareClientId').value || '',
+          clientSecret: document.getElementById('configEpicCareSecret').value || '',
+          tokenEndpointAuthMethod: 'client_secret_post',
+          issuer: document.getElementById('configIssuer').value || '',
+          discoveryUrl: document.getElementById('configDiscovery').value || ''
+        },
+        mychart: {
+          clientId: document.getElementById('configMyChartClientId').value || '',
+          clientSecret: document.getElementById('configMyChartSecret').value || '',
+          tokenEndpointAuthMethod: 'client_secret_basic',
+          issuer: document.getElementById('configIssuer').value || '',
+          discoveryUrl: document.getElementById('configDiscovery').value || ''
+        },
+        'epiccare-pingone': {
+          clientId: document.getElementById('configEpicCareP1ClientId').value || '',
+          clientSecret: document.getElementById('configEpicCareP1Secret').value || '',
+          tokenEndpointAuthMethod: 'client_secret_basic',
+          discoveryUrl: document.getElementById('configEpicCareP1Discovery').value || '',
+          scope: 'openid profile email',
+          issuer: ''
+        },
+        'mychart-pingone': {
+          clientId: document.getElementById('configMyChartP1ClientId').value || '',
+          clientSecret: document.getElementById('configMyChartP1Secret').value || '',
+          tokenEndpointAuthMethod: 'client_secret_basic',
+          discoveryUrl: document.getElementById('configMyChartP1Discovery').value || '',
+          scope: 'openid profile email',
+          issuer: ''
+        }
+      };
+
+      try {
+        const response = await fetch('/api/config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ label, apps })
+        });
+        if (!response.ok) throw new Error('Failed to create configuration');
+        await initConfigUI();
+        document.getElementById('newConfigLabel').value = '';
+        alert('Configuration saved successfully!');
+        openConfigModal();
+      } catch (error) {
+        console.error('Failed to create configuration:', error);
+        alert('Failed to save configuration');
+      }
+    }
+
+    async function deleteConfig(configId) {
+      if (!confirm('Are you sure you want to delete this configuration?')) return;
+      try {
+        const response = await fetch(`/api/config/${configId}`, { method: 'DELETE' });
+        if (!response.ok) throw new Error('Failed to delete configuration');
+        await initConfigUI();
+        alert('Configuration deleted successfully!');
+        openConfigModal();
+      } catch (error) {
+        console.error('Failed to delete configuration:', error);
+        alert('Failed to delete configuration');
+      }
+    }
+
+    document.addEventListener('DOMContentLoaded', initConfigUI);
+  </script>
 </body>
 </html>

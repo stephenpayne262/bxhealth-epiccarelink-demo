@@ -3,60 +3,98 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { URL } = require('url');
+const configManager = require('./configManager');
 
 const PORT = Number(process.env.PORT || 3010);
 const OIDC_DEBUG = process.env.OIDC_DEBUG === 'true';
 const SESSION_TTL_MS = 10 * 60 * 1000;
 const MAX_PENDING_SESSIONS = 1000;
 const OIDC_REQUEST_TIMEOUT_MS = 10000;
-const CONFIG = {
-  apps: {
-    epiccarelink: {
-      clientId: process.env.CLIENT_ID || 'epiccarelink',
-      clientSecret: process.env.CLIENT_SECRET || 'epicsecret',
-      tokenEndpointAuthMethod: process.env.TOKEN_ENDPOINT_AUTH_METHOD || 'client_secret_post',
-      redirectUri: process.env.REDIRECT_URI || `http://localhost:${PORT}/epiccarelink/auth/callback`,
-      postLogoutRedirectUri: process.env.POST_LOGOUT_REDIRECT_URI || `${new URL(process.env.REDIRECT_URI || `http://localhost:${PORT}/epiccarelink/auth/callback`).origin}/`
+
+// Initialize CONFIG from environment variables
+let CONFIG = buildConfigFromEnv();
+
+function buildConfigFromEnv() {
+  return {
+    apps: {
+      epiccarelink: {
+        clientId: process.env.CLIENT_ID || 'epiccarelink',
+        clientSecret: process.env.CLIENT_SECRET || 'epicsecret',
+        tokenEndpointAuthMethod: process.env.TOKEN_ENDPOINT_AUTH_METHOD || 'client_secret_post',
+        redirectUri: process.env.REDIRECT_URI || `http://localhost:${PORT}/epiccarelink/auth/callback`,
+        postLogoutRedirectUri: process.env.POST_LOGOUT_REDIRECT_URI || `${new URL(process.env.REDIRECT_URI || `http://localhost:${PORT}/epiccarelink/auth/callback`).origin}/`,
+        issuer: process.env.ISSUER || 'https://openam-scp-1025.forgeblocks.com:443/am/oauth2/realms/root/realms/alpha'
+      },
+      mychart: {
+        clientId: process.env.MYCHART_CLIENT_ID || 'demo-mychart',
+        clientSecret: process.env.MYCHART_CLIENT_SECRET || 'demomychartsecret',
+        tokenEndpointAuthMethod: process.env.MYCHART_TOKEN_ENDPOINT_AUTH_METHOD || 'client_secret_basic',
+        redirectUri: process.env.MYCHART_REDIRECT_URI || `http://localhost:${PORT}/mychart/auth/callback`,
+        postLogoutRedirectUri: process.env.MYCHART_POST_LOGOUT_REDIRECT_URI || `${new URL(process.env.MYCHART_REDIRECT_URI || `http://localhost:${PORT}/mychart/auth/callback`).origin}/`,
+        issuer: process.env.ISSUER || 'https://openam-scp-1025.forgeblocks.com:443/am/oauth2/realms/root/realms/alpha'
+      },
+      'mychart-pingone': {
+        clientId: process.env.MYCHART_PINGONE_CLIENT_ID || '',
+        clientSecret: process.env.MYCHART_PINGONE_CLIENT_SECRET || '',
+        tokenEndpointAuthMethod: process.env.MYCHART_PINGONE_TOKEN_ENDPOINT_AUTH_METHOD || 'client_secret_basic',
+        discoveryUrl: process.env.MYCHART_PINGONE_DISCOVERY_URL || '',
+        scope: process.env.MYCHART_PINGONE_SCOPE || 'openid profile email',
+        redirectUri: process.env.MYCHART_PINGONE_REDIRECT_URI || `http://localhost:${PORT}/mychart-pingone/auth/callback`,
+        postLogoutRedirectUri: process.env.MYCHART_PINGONE_POST_LOGOUT_REDIRECT_URI || `${new URL(process.env.MYCHART_PINGONE_REDIRECT_URI || `http://localhost:${PORT}/mychart-pingone/auth/callback`).origin}/`,
+        issuer: process.env.MYCHART_PINGONE_ISSUER || ''
+      },
+      'epiccare-pingone': {
+        clientId: process.env.EPICCARE_PINGONE_CLIENT_ID || '',
+        clientSecret: process.env.EPICCARE_PINGONE_CLIENT_SECRET || '',
+        tokenEndpointAuthMethod: process.env.EPICCARE_PINGONE_TOKEN_ENDPOINT_AUTH_METHOD || 'client_secret_basic',
+        discoveryUrl: process.env.EPICCARE_PINGONE_DISCOVERY_URL || '',
+        scope: process.env.EPICCARE_PINGONE_SCOPE || 'openid profile email',
+        redirectUri: process.env.EPICCARE_PINGONE_REDIRECT_URI || `http://localhost:${PORT}/epiccare-pingone/auth/callback`,
+        postLogoutRedirectUri: process.env.EPICCARE_PINGONE_POST_LOGOUT_REDIRECT_URI || `${new URL(process.env.EPICCARE_PINGONE_REDIRECT_URI || `http://localhost:${PORT}/epiccare-pingone/auth/callback`).origin}/`,
+        issuer: process.env.EPICCARE_PINGONE_ISSUER || ''
+      }
     },
-    mychart: {
-      clientId: process.env.MYCHART_CLIENT_ID || 'demo-mychart',
-      clientSecret: process.env.MYCHART_CLIENT_SECRET || 'demomychartsecret',
-      tokenEndpointAuthMethod: process.env.MYCHART_TOKEN_ENDPOINT_AUTH_METHOD || 'client_secret_basic',
-      redirectUri: process.env.MYCHART_REDIRECT_URI || `http://localhost:${PORT}/mychart/auth/callback`,
-      postLogoutRedirectUri: process.env.MYCHART_POST_LOGOUT_REDIRECT_URI || `${new URL(process.env.MYCHART_REDIRECT_URI || `http://localhost:${PORT}/mychart/auth/callback`).origin}/`
-    },
-    'mychart-pingone': {
-      clientId: process.env.MYCHART_PINGONE_CLIENT_ID || '',
-      clientSecret: process.env.MYCHART_PINGONE_CLIENT_SECRET || '',
-      tokenEndpointAuthMethod: process.env.MYCHART_PINGONE_TOKEN_ENDPOINT_AUTH_METHOD || 'client_secret_basic',
-      discoveryUrl: process.env.MYCHART_PINGONE_DISCOVERY_URL || '',
-      scope: process.env.MYCHART_PINGONE_SCOPE || 'openid profile email',
-      redirectUri: process.env.MYCHART_PINGONE_REDIRECT_URI || `http://localhost:${PORT}/mychart-pingone/auth/callback`,
-      postLogoutRedirectUri: process.env.MYCHART_PINGONE_POST_LOGOUT_REDIRECT_URI || `${new URL(process.env.MYCHART_PINGONE_REDIRECT_URI || `http://localhost:${PORT}/mychart-pingone/auth/callback`).origin}/`
-    },
-    'epiccare-pingone': {
-      clientId: process.env.EPICCARE_PINGONE_CLIENT_ID || '',
-      clientSecret: process.env.EPICCARE_PINGONE_CLIENT_SECRET || '',
-      tokenEndpointAuthMethod: process.env.EPICCARE_PINGONE_TOKEN_ENDPOINT_AUTH_METHOD || 'client_secret_basic',
-      discoveryUrl: process.env.EPICCARE_PINGONE_DISCOVERY_URL || '',
-      scope: process.env.EPICCARE_PINGONE_SCOPE || 'openid profile email',
-      redirectUri: process.env.EPICCARE_PINGONE_REDIRECT_URI || `http://localhost:${PORT}/epiccare-pingone/auth/callback`,
-      postLogoutRedirectUri: process.env.EPICCARE_PINGONE_POST_LOGOUT_REDIRECT_URI || `${new URL(process.env.EPICCARE_PINGONE_REDIRECT_URI || `http://localhost:${PORT}/epiccare-pingone/auth/callback`).origin}/`
-    }
-  },
-  scope: process.env.SCOPE || 'openid profile email',
-  discoveryUrl: process.env.DISCOVERY_URL || 'https://openam-scp-1025.forgeblocks.com/am/oauth2/realms/root/realms/alpha/.well-known/openid-configuration',
-  jwksUri: process.env.JWKS_URI || '',
-  endSessionEndpoint: process.env.END_SESSION_ENDPOINT || '',
-  authorizationEndpoint: process.env.AUTHORIZATION_ENDPOINT || 'https://openam-scp-1025.forgeblocks.com/am/oauth2/alpha/authorize',
-  tokenEndpoint: process.env.TOKEN_ENDPOINT || 'https://openam-scp-1025.forgeblocks.com/am/oauth2/alpha/access_token',
-  userInfoEndpoint: process.env.USERINFO_ENDPOINT || 'https://openam-scp-1025.forgeblocks.com/am/oauth2/alpha/userinfo',
-  issuer: process.env.ISSUER || 'https://openam-scp-1025.forgeblocks.com:443/am/oauth2/realms/root/realms/alpha',
-  registerAuthIndexType: process.env.AIC_REGISTER_AUTH_INDEX_TYPE || '',
-  registerAuthIndexValue: process.env.AIC_REGISTER_AUTH_INDEX_VALUE || '',
-  recoverAuthIndexType: process.env.AIC_RECOVER_AUTH_INDEX_TYPE || '',
-  recoverAuthIndexValue: process.env.AIC_RECOVER_AUTH_INDEX_VALUE || ''
-};
+    scope: process.env.SCOPE || 'openid profile email',
+    discoveryUrl: process.env.DISCOVERY_URL || 'https://openam-scp-1025.forgeblocks.com/am/oauth2/realms/root/realms/alpha/.well-known/openid-configuration',
+    jwksUri: process.env.JWKS_URI || '',
+    endSessionEndpoint: process.env.END_SESSION_ENDPOINT || '',
+    authorizationEndpoint: process.env.AUTHORIZATION_ENDPOINT || 'https://openam-scp-1025.forgeblocks.com/am/oauth2/alpha/authorize',
+    tokenEndpoint: process.env.TOKEN_ENDPOINT || 'https://openam-scp-1025.forgeblocks.com/am/oauth2/alpha/access_token',
+    userInfoEndpoint: process.env.USERINFO_ENDPOINT || 'https://openam-scp-1025.forgeblocks.com/am/oauth2/alpha/userinfo',
+    issuer: process.env.ISSUER || 'https://openam-scp-1025.forgeblocks.com:443/am/oauth2/realms/root/realms/alpha',
+    registerAuthIndexType: process.env.AIC_REGISTER_AUTH_INDEX_TYPE || '',
+    registerAuthIndexValue: process.env.AIC_REGISTER_AUTH_INDEX_VALUE || '',
+    recoverAuthIndexType: process.env.AIC_RECOVER_AUTH_INDEX_TYPE || '',
+    recoverAuthIndexValue: process.env.AIC_RECOVER_AUTH_INDEX_VALUE || ''
+  };
+}
+
+// Apply app config from stored configuration
+function applyConfigFromTenant(tenantConfig, appName) {
+  if (!CONFIG.apps[appName]) return;
+  const appConfig = tenantConfig.apps[appName];
+  if (!appConfig) return;
+  
+  CONFIG.apps[appName].clientId = appConfig.clientId;
+  CONFIG.apps[appName].clientSecret = appConfig.clientSecret;
+  CONFIG.apps[appName].tokenEndpointAuthMethod = appConfig.tokenEndpointAuthMethod;
+  if (appConfig.discoveryUrl) CONFIG.apps[appName].discoveryUrl = appConfig.discoveryUrl;
+  if (appConfig.scope) CONFIG.apps[appName].scope = appConfig.scope;
+  if (appConfig.issuer) CONFIG.apps[appName].issuer = appConfig.issuer;
+}
+
+// Apply all app configs for a tenant
+function applyFullConfig(tenantConfig) {
+  if (!tenantConfig || !tenantConfig.apps) return;
+  for (const appName of Object.keys(CONFIG.apps)) {
+    applyConfigFromTenant(tenantConfig, appName);
+  }
+  // Update shared AIC settings if present
+  if (tenantConfig.apps.epiccarelink?.issuer) {
+    CONFIG.issuer = tenantConfig.apps.epiccarelink.issuer;
+    CONFIG.discoveryUrl = tenantConfig.apps.epiccarelink.discoveryUrl || CONFIG.discoveryUrl;
+  }
+}
 
 for (const [app, config] of Object.entries(CONFIG.apps)) {
   if (!['client_secret_basic', 'client_secret_post'].includes(config.tokenEndpointAuthMethod)) {
@@ -104,11 +142,15 @@ function buildTokenRequest(client, tokenBody) {
 }
 
 const sessions = new Map();
+const configSessions = new Map(); // Maps sessionId (from cookie) to { aicConfigId, pingoneConfigId, startedAt }
 
 function pruneExpiredSessions() {
   const now = Date.now();
   for (const [state, session] of sessions) {
     if (now - session.createdAt >= SESSION_TTL_MS) sessions.delete(state);
+  }
+  for (const [sessionId, session] of configSessions) {
+    if (now - session.startedAt >= SESSION_TTL_MS) configSessions.delete(sessionId);
   }
 }
 
@@ -1038,6 +1080,143 @@ async function handleCallback(req, res, requestUrl, app = 'epiccarelink') {
   }));
 }
 
+function getSessionIdFromCookie(cookieHeader) {
+  if (!cookieHeader) return null;
+  const cookies = cookieHeader.split(';');
+  for (const cookie of cookies) {
+    const [name, value] = cookie.trim().split('=');
+    if (name === 'x-config-session') return decodeURIComponent(value);
+  }
+  return null;
+}
+
+function setConfigSessionCookie(res, sessionId) {
+  res.setHeader('Set-Cookie', `x-config-session=${encodeURIComponent(sessionId)}; Path=/; Max-Age=${SESSION_TTL_MS / 1000}; HttpOnly; SameSite=Lax`);
+}
+
+async function handleConfigRequest(req, res, pathname, requestUrl) {
+  const method = req.method;
+
+  // GET /api/config/list - List all saved configurations
+  if (method === 'GET' && pathname === '/api/config/list') {
+    try {
+      const configs = configManager.getAll().map(c => ({
+        id: c.id,
+        label: c.label,
+        isDefault: c.isDefault,
+        createdAt: c.createdAt
+      }));
+      return send(res, 200, JSON.stringify(configs), 'application/json');
+    } catch (error) {
+      console.error('Config list error:', error);
+      return send(res, 500, JSON.stringify({ error: error.message }), 'application/json');
+    }
+  }
+
+  // GET /api/config/:id - Get a specific configuration
+  if (method === 'GET' && pathname.startsWith('/api/config/') && pathname !== '/api/config/list' && !pathname.startsWith('/api/config-session')) {
+    try {
+      const id = pathname.slice('/api/config/'.length);
+      const config = configManager.getById(id);
+      if (!config) return send(res, 404, JSON.stringify({ error: 'Configuration not found' }), 'application/json');
+      return send(res, 200, JSON.stringify(config), 'application/json');
+    } catch (error) {
+      console.error('Config get error:', error);
+      return send(res, 500, JSON.stringify({ error: error.message }), 'application/json');
+    }
+  }
+
+  // GET /api/config-session - Get current session configuration
+  if (method === 'GET' && pathname === '/api/config-session') {
+    try {
+      const sessionId = getSessionIdFromCookie(req.headers.cookie);
+      const session = sessionId ? configSessions.get(sessionId) : null;
+      return send(res, 200, JSON.stringify({
+        aicConfigId: session?.aicConfigId || 'default',
+        pingoneConfigId: session?.pingoneConfigId || 'default'
+      }), 'application/json');
+    } catch (error) {
+      console.error('Config session get error:', error);
+      return send(res, 500, JSON.stringify({ error: error.message }), 'application/json');
+    }
+  }
+
+  // Handle POST/PUT/DELETE requests
+  if (!['POST', 'PUT', 'DELETE'].includes(method)) {
+    return send(res, 405, JSON.stringify({ error: 'Method not allowed' }), 'application/json');
+  }
+
+  const chunks = [];
+  let bodySize = 0;
+  for await (const chunk of req) {
+    bodySize += chunk.length;
+    if (bodySize > 65536) {
+      return send(res, 413, JSON.stringify({ error: 'Request is too large' }), 'application/json');
+    }
+    chunks.push(chunk);
+  }
+
+  let body = {};
+  if (chunks.length > 0) {
+    try {
+      body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    } catch {
+      return send(res, 400, JSON.stringify({ error: 'Invalid JSON' }), 'application/json');
+    }
+  }
+
+  try {
+    // POST /api/config - Create a new configuration
+    if (method === 'POST' && pathname === '/api/config') {
+      const { label, apps } = body;
+      if (!label || !apps) {
+        return send(res, 400, JSON.stringify({ error: 'Missing label or apps' }), 'application/json');
+      }
+      const config = configManager.create(label, apps);
+      return send(res, 201, JSON.stringify(config), 'application/json');
+    }
+
+    // PUT /api/config/:id - Update a configuration
+    if (method === 'PUT' && pathname.startsWith('/api/config/')) {
+      const id = pathname.slice('/api/config/'.length);
+      const { label, apps } = body;
+      if (!label || !apps) {
+        return send(res, 400, JSON.stringify({ error: 'Missing label or apps' }), 'application/json');
+      }
+      const config = configManager.update(id, label, apps);
+      return send(res, 200, JSON.stringify(config), 'application/json');
+    }
+
+    // DELETE /api/config/:id - Delete a configuration
+    if (method === 'DELETE' && pathname.startsWith('/api/config/')) {
+      const id = pathname.slice('/api/config/'.length);
+      configManager.delete(id);
+      return send(res, 204, '');
+    }
+
+    // POST /api/config-session - Set session configuration
+    if (method === 'POST' && pathname === '/api/config-session') {
+      const { aicConfigId, pingoneConfigId } = body;
+      const sessionId = `session-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+      configSessions.set(sessionId, {
+        aicConfigId: aicConfigId || 'default',
+        pingoneConfigId: pingoneConfigId || 'default',
+        startedAt: Date.now()
+      });
+      setConfigSessionCookie(res, sessionId);
+      return send(res, 200, JSON.stringify({
+        aicConfigId: aicConfigId || 'default',
+        pingoneConfigId: pingoneConfigId || 'default'
+      }), 'application/json');
+    }
+
+    return send(res, 404, JSON.stringify({ error: 'Endpoint not found' }), 'application/json');
+  } catch (error) {
+    console.error('Config request error:', error);
+    return send(res, 500, JSON.stringify({ error: error.message }), 'application/json');
+  }
+}
+
 const server = http.createServer(async (req, res) => {
   req.oidc = {
     correlationId: crypto.randomUUID(), app: 'unknown', flow: 'unknown', startedAt: Date.now()
@@ -1054,6 +1233,12 @@ const server = http.createServer(async (req, res) => {
 
   if (pathname === '/health') return send(res, 200, JSON.stringify({ status: 'ok' }), 'application/json');
   if (pathname === '/') return send(res, 200, indexHtml);
+  
+  // Configuration API endpoints
+  if (pathname.startsWith('/api/config')) {
+    return await handleConfigRequest(req, res, pathname, requestUrl);
+  }
+  
   if (pathname === '/epiccarelink' || pathname === '/epiccarelink/') return send(res, 200, renderEpicCareLinkPage('epiccarelink'));
   if (pathname === '/epiccare-pingone' || pathname === '/epiccare-pingone/') return send(res, 200, renderEpicCareLinkPage('epiccare-pingone'));
   if (pathname === '/mychart' || pathname === '/mychart/') return send(res, 200, renderMyChartPage('mychart'));

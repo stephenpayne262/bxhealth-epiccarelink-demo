@@ -43,10 +43,26 @@ function loadApp(overrides = {}, globals = {}) {
   const errors = [];
   const logs = [];
   let handler;
+  const mockConfigManager = {
+    getAll() { return [{ id: 'default', label: 'Default Configuration', isDefault: true }]; },
+    getById(id) { return { id: 'default', label: 'Default Configuration', isDefault: true, apps: {} }; },
+    create(label, apps) { return { id: `tenant-${Date.now()}`, label, isDefault: false, apps }; },
+    update(id, label, apps) { return { id, label, isDefault: false, apps }; },
+    delete(id) { if (id === 'default') throw new Error('Cannot delete default'); },
+    getAppConfig(configId, appName) { return {}; },
+    getAICAppsConfig(configId) { return {}; },
+    getPingOneAppsConfig(configId) { return {}; }
+  };
   const context = vm.createContext({
-    require: name => name === 'http' ? {
-      createServer(callback) { handler = callback; return { listen() {} }; }
-    } : require(name),
+    require: name => {
+      if (name === 'http') {
+        return {
+          createServer(callback) { handler = callback; return { listen() {} }; }
+        };
+      }
+      if (name === './configManager') return mockConfigManager;
+      return require(name);
+    },
     __dirname,
     process: { env: {
       DISCOVERY_URL: 'https://aic.example/discovery',
