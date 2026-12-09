@@ -198,6 +198,7 @@ function logOidc(context, event, details = {}, level = 'debug') {
 }
 
 const indexHtml = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+const loginHtml = fs.readFileSync(path.join(__dirname, 'login.html'), 'utf8');
 const epiccarelinkHtml = fs.readFileSync(path.join(__dirname, 'epiccarelink.html'), 'utf8');
 const mychartHtml = fs.readFileSync(path.join(__dirname, 'mychart.html'), 'utf8');
 
@@ -238,6 +239,72 @@ function randomString(bytes = 32) {
 
 function sha256base64url(input) {
   return crypto.createHash('sha256').update(input).digest('base64url');
+}
+
+// Configuration Admin Authentication
+const CONFIG_ADMIN = process.env.CONFIG_ADMIN || 'admin';
+const CONFIG_PWD = process.env.CONFIG_PWD || 'demo-password';
+const CONFIG_ADMIN_COOKIE_NAME = '__config_session';
+const CONFIG_ADMIN_SESSION_TTL = 60 * 60 * 1000; // 1 hour
+
+const configAdminSessions = new Map(); // Maps sessionToken to { createdAt, expiresAt }
+
+function generateConfigAdminToken() {
+  return crypto.randomBytes(32).toString('hex');
+}
+
+function isConfigAdminAuthenticated(req) {
+  const cookies = req.headers.cookie || '';
+  const match = cookies.match(new RegExp(`${CONFIG_ADMIN_COOKIE_NAME}=([^;]+)`));
+  if (!match) return false;
+  
+  const token = match[1];
+  const session = configAdminSessions.get(token);
+  if (!session) return false;
+  
+  if (Date.now() > session.expiresAt) {
+    configAdminSessions.delete(token);
+    return false;
+  }
+  
+  return true;
+}
+
+function setConfigAdminCookie(res) {
+  const token = generateConfigAdminToken();
+  const expiresAt = Date.now() + CONFIG_ADMIN_SESSION_TTL;
+  configAdminSessions.set(token, { createdAt: Date.now(), expiresAt });
+  
+  const cookieValue = `${CONFIG_ADMIN_COOKIE_NAME}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${Math.floor(CONFIG_ADMIN_SESSION_TTL / 1000)}`;
+  res.setHeader('Set-Cookie', cookieValue);
+  
+  return token;
+}
+
+function handleConfigAdminLogin(req, res) {
+  let body = '';
+  req.on('data', chunk => {
+    body += chunk.toString();
+    if (body.length > 65536) {
+      req.socket.destroy();
+    }
+  });
+  
+  req.on('end', () => {
+    try {
+      const payload = JSON.parse(body);
+      const { username, password } = payload;
+      
+      if (username === CONFIG_ADMIN && password === CONFIG_PWD) {
+        setConfigAdminCookie(res);
+        send(res, 200, JSON.stringify({ success: true }), 'application/json');
+      } else {
+        send(res, 401, JSON.stringify({ success: false, error: 'Invalid credentials' }), 'application/json');
+      }
+    } catch (err) {
+      send(res, 400, JSON.stringify({ success: false, error: 'Invalid request' }), 'application/json');
+    }
+  });
 }
 
 async function loadDiscovery(app = 'epiccarelink', diagnostic) {
@@ -1097,6 +1164,16 @@ function setConfigSessionCookie(res, sessionId) {
 async function handleConfigRequest(req, res, pathname, requestUrl) {
   const method = req.method;
 
+  // POST /api/config-login - Login for configuration admin
+  if (method === 'POST' && pathname === '/api/config-login') {
+    return handleConfigAdminLogin(req, res);
+  }
+
+  // Check authentication for all other config endpoints
+  if (!isConfigAdminAuthenticated(req)) {
+    return send(res, 401, JSON.stringify({ error: 'Unauthorized' }), 'application/json');
+  }
+
   // GET /api/config/list - List all saved configurations
   if (method === 'GET' && pathname === '/api/config/list') {
     try {
@@ -1232,6 +1309,7 @@ const server = http.createServer(async (req, res) => {
   const pathname = requestUrl.pathname;
 
   if (pathname === '/health') return send(res, 200, JSON.stringify({ status: 'ok' }), 'application/json');
+  if (pathname === '/login' || pathname === '/login/') return send(res, 200, loginHtml);
   if (pathname === '/') return send(res, 200, indexHtml);
   
   // Configuration API endpoints
